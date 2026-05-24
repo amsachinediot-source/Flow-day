@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<meta name="theme-color" content="#030712"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Flow Day"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Flow Day V6</title>
+<link rel="manifest" id="manifest-placeholder"/>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #030712; overscroll-behavior: none; }
+  #root { height: 100%; }
+  textarea, input { outline: none; -webkit-appearance: none; }
+  textarea:focus, input:focus { border-color: #f59e0b !important; }
+  ::-webkit-scrollbar { width: 3px; }
+  ::-webkit-scrollbar-thumb { background: #1e293b; }
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap');
+</style>
+<!-- Inline manifest as data URI -->
+<script>
+const manifestData = {
+  name: "Flow Day V6",
+  short_name: "Flow Day",
+  description: "Daily routine tracker for peak performance",
+  start_url: "./FlowDayV6.html",
+  display: "standalone",
+  background_color: "#030712",
+  theme_color: "#030712",
+  orientation: "portrait",
+  icons: [
+    { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%23030712'/%3E%3Ctext y='130' x='96' font-size='110' text-anchor='middle'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E", sizes: "192x192", type: "image/svg+xml" },
+    { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%23030712'/%3E%3Ctext y='360' x='256' font-size='300' text-anchor='middle'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E", sizes: "512x512", type: "image/svg+xml" }
+  ]
+};
+const blob = new Blob([JSON.stringify(manifestData)], {type: 'application/json'});
+const manifestURL = URL.createObjectURL(blob);
+document.getElementById('manifest-placeholder').setAttribute('href', manifestURL);
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+const STORAGE_KEY = "flowday-v6-pwa";
+const getTodayKey = () => new Date().toISOString().split("T")[0];
+const subtractDay = (d) => { const x = new Date(d); x.setDate(x.getDate()-1); return x.toISOString().split("T")[0]; };
+const daysBetween = (a,b) => Math.round(Math.abs((new Date(a)-new Date(b))/86400000));
+const computeStreak = (allData, blockId) => {
+  const today = getTodayKey();
+  const sorted = Object.keys(allData).sort().reverse();
+  let streak=0, expecting=today;
+  for (const date of sorted) {
+    if (date>today) continue;
+    if (daysBetween(expecting,date)>1) break;
+    if (allData[date]?.blocks?.[blockId]?.done) { streak++; expecting=subtractDay(date); }
+    else if (date===today) { expecting=subtractDay(today); }
+    else break;
+  }
+  return streak;
+};
+const streakStyle = (n) => {
+  if (n>=30) return {color:"#f97316",label:"Legendary"};
+  if (n>=14) return {color:"#ef4444",label:"On Fire"};
+  if (n>=7)  return {color:"#f59e0b",label:"One Week"};
+  if (n>=3)  return {color:"#84cc16",label:"Building"};
+  return {color:"#6b7280",label:"Started"};
+};
+const ALL_BLOCKS = [
+  {id:"wake",section:"MORNING FLOW",sectionColor:"#f59e0b",blockIcon:"⏰",label:"Wake Up",time:"5:00 AM",detail:"Immediately turn off alarm. No mobile. Stand up.",items:[]},
+  {id:"freshen",section:"MORNING FLOW",sectionColor:"#f59e0b",blockIcon:"🚿",label:"Freshen Up",time:"5:00 – 5:30 AM",detail:"Washroom, brush, freshen up. Strict no mobile.",items:[]},
+  {id:"meditation",section:"MORNING FLOW",sectionColor:"#f59e0b",blockIcon:"🧘",label:"Meditation / Breathwork",time:"5:30 – 6:00 AM",detail:"Meditation, breathwork, or silence. No distractions. Set the mental tone for the day.",items:[]},
+  {id:"facecare",section:"MORNING FLOW",sectionColor:"#f59e0b",blockIcon:"💆",label:"Face Care + Jeera Water",time:"6:00 – 6:30 AM",detail:"Face care routine. Boil and drink jeera water.",items:[]},
+  {id:"morning_prep",section:"MORNING FLOW",sectionColor:"#f59e0b",blockIcon:"🍌",label:"Pre-Gym Prep",time:"6:30 – 7:00 AM",detail:"Oatmeal preparation. 1 banana or apple. Pre-workout supplement. Zerodha API activation. Write To-Do list. Day visualization & manifestation. Final fresh up.",items:["Oatmeal ready","Banana / Apple","Pre-workout taken","Zerodha API activated","To-Do list written","Day visualized"]},
+  {id:"commute_gym",section:"FITNESS BLOCK",sectionColor:"#ef4444",blockIcon:"🏃",label:"Leave for Gym",time:"7:00 – 7:15 AM",detail:"Leave home at 7:00 AM. Reach gym by 7:15 AM.",items:[]},
+  {id:"workout",section:"FITNESS BLOCK",sectionColor:"#ef4444",blockIcon:"💪",label:"Workout Session",time:"7:30 – 9:00 AM",detail:"Full workout block. Complete all calisthenics + workout of the day.",items:["30 pushups","30 pullups","30 squats","15 mins cardio","Workout of the day"]},
+  {id:"return_home",section:"RECOVERY + SUNLIGHT",sectionColor:"#fbbf24",blockIcon:"🏠",label:"Return Home",time:"9:00 – 9:15 AM",detail:"Return from gym. Cool down during commute.",items:[]},
+  {id:"recovery",section:"RECOVERY + SUNLIGHT",sectionColor:"#fbbf24",blockIcon:"☀️",label:"Protein + Sunlight",time:"9:20 – 9:40 AM",detail:"Protein shake immediately post-workout. Get direct sunlight for 15-20 mins. Water plants.",items:["Protein shake","Sunlight exposure","Water plants"]},
+  {id:"bath",section:"RECOVERY + SUNLIGHT",sectionColor:"#fbbf24",blockIcon:"🛁",label:"Bath + Refresh",time:"9:40 – 10:00 AM",detail:"Full bath and refresh. Prepare mentally for deep work.",items:[]},
+  {id:"breakfast",section:"RECOVERY + SUNLIGHT",sectionColor:"#fbbf24",blockIcon:"🥣",label:"Breakfast",time:"10:00 – 10:20 AM",detail:"Oatmeal or recovery meal. Eat slowly and mindfully.",items:["Oatmeal / recovery meal"]},
+  {id:"msg_check1",section:"RECOVERY + SUNLIGHT",sectionColor:"#fbbf24",blockIcon:"📱",label:"Messages + App Uninstall",time:"10:20 – 10:30 AM",detail:"Only 10 mins. Check important messages. Uninstall all distracting apps until 9:30 PM.",items:["Important messages checked","Distracting apps uninstalled"]},
+  {id:"deep_work_1",section:"DEEP WORK SESSION 1",sectionColor:"#6366f1",blockIcon:"🚀",label:"Deep Work Session 1",time:"10:30 AM – 1:00 PM",detail:"2.5 hours of peak cognitive work. No distractions. Full focus mode. Editing / uploads / business / creative work.",items:["No phone","No distractions","Non-negotiable task started"]},
+  {id:"lunch",section:"LUNCH BREAK",sectionColor:"#10b981",blockIcon:"🍛",label:"Lunch + Recovery",time:"1:00 – 2:15 PM",detail:"2 jowar rotti. Buttermilk. Vegetables / protein if available. Short mental reset — no work.",items:["2 jowar rotti","Buttermilk","Vegetables / protein"]},
+  {id:"supplements",section:"LUNCH BREAK",sectionColor:"#10b981",blockIcon:"💊",label:"Supplements + Walk",time:"2:15 – 2:30 PM",detail:"Omega-3 and Calcium tablet. Short walk for digestion. Stay hydrated.",items:["Omega-3 tablet","Calcium tablet","Short walk","Water intake"]},
+  {id:"deep_work_2",section:"WORK SESSION 2",sectionColor:"#8b5cf6",blockIcon:"🎬",label:"Deep Work Session 2",time:"2:30 – 4:30 PM",detail:"Main afternoon work session. Tables / image work / editing / uploads. Execution focused.",items:["Tasks from priority list","Editing / image work","Upload / publish work"]},
+  {id:"dinner_prep",section:"EVENING NUTRITION",sectionColor:"#f97316",blockIcon:"🍽️",label:"Dinner + Refresh",time:"4:30 – 5:00 PM",detail:"Dinner preparation and eating. Everything done by 5 PM. Nothing after this.",items:["Dinner completed by 5 PM"]},
+  {id:"evening_nutrition",section:"EVENING NUTRITION",sectionColor:"#f97316",blockIcon:"🥤",label:"Evening Nutrition",time:"5:00 PM",detail:"Protein shake. 100g edamame bean salad. This is the last food of the day.",items:["Protein shake","100g edamame bean salad"]},
+  {id:"lake_walk",section:"EVENING NUTRITION",sectionColor:"#f97316",blockIcon:"🚶",label:"Lake Walk",time:"5:15 – 6:30 PM",detail:"Target 10,000 steps. Walk around the lake. Decompress. No intense phone use. Let the mind reset.",items:["10K steps target","Lake walk completed"]},
+  {id:"night_work",section:"NIGHT WORK BLOCK",sectionColor:"#dc2626",blockIcon:"🔥",label:"Night Deep Work",time:"7:00 – 9:00 PM",detail:"Intense 2-hour deep work block. Creative work / planning / execution. This is your third focused session.",items:["Creative work","Planning / execution","No social media"]},
+  {id:"learning",section:"LEARNING BLOCK",sectionColor:"#0ea5e9",blockIcon:"📚",label:"Learning Session",time:"9:00 – 9:30 PM",detail:"30 mins of deliberate learning. Pick ONE topic tonight — don't browse.",items:[]},
+  {id:"apps_check",section:"NIGHT SHUTDOWN",sectionColor:"#64748b",blockIcon:"📲",label:"Reinstall Apps + Messages",time:"9:30 – 10:00 PM",detail:"Reinstall apps if needed. Final message check. Respond to anything important.",items:["Messages checked","Apps reinstalled if needed"]},
+  {id:"journal",section:"NIGHT SHUTDOWN",sectionColor:"#64748b",blockIcon:"📓",label:"Journal + Review + Planning",time:"10:00 – 10:15 PM",detail:"Write in journal. Review today. Plan tomorrow's non-negotiable and tasks.",items:["Journal written","Today reviewed","Tomorrow planned"]},
+  {id:"sleep",section:"NIGHT SHUTDOWN",sectionColor:"#64748b",blockIcon:"😴",label:"Sleep",time:"10:15 PM",detail:"Phone away. Lights off. Target 7 hours minimum before 5 AM wake.",items:[]},
+];
+const SECTIONS=[
+  {key:"MORNING FLOW",label:"🌅 MORNING FLOW",color:"#f59e0b"},
+  {key:"FITNESS BLOCK",label:"💪 FITNESS BLOCK",color:"#ef4444"},
+  {key:"RECOVERY + SUNLIGHT",label:"☀️ RECOVERY + SUNLIGHT",color:"#fbbf24"},
+  {key:"DEEP WORK SESSION 1",label:"🚀 DEEP WORK SESSION 1",color:"#6366f1"},
+  {key:"LUNCH BREAK",label:"🍛 LUNCH BREAK",color:"#10b981"},
+  {key:"WORK SESSION 2",label:"🎬 WORK SESSION 2",color:"#8b5cf6"},
+  {key:"EVENING NUTRITION",label:"⚡ EVENING NUTRITION",color:"#f97316"},
+  {key:"NIGHT WORK BLOCK",label:"🔥 NIGHT WORK BLOCK",color:"#dc2626"},
+  {key:"LEARNING BLOCK",label:"📚 LEARNING BLOCK",color:"#0ea5e9"},
+  {key:"NIGHT SHUTDOWN",label:"🌙 NIGHT SHUTDOWN",color:"#64748b"},
+];
+const defaultBlockData=()=>{const d={};ALL_BLOCKS.forEach(b=>{d[b.id]={done:false,rating:0,comment:"",items:b.items.reduce((a,i)=>({...a,[i]:false}),{})};});return d;};
+const defaultDay=()=>({date:getTodayKey(),blocks:defaultBlockData(),energyLevel:0,focusLevel:0,overallRating:0,steps:0,pushups:0,pullups:0,squats:0,water:0,sleepTime:"",wakeTime:"",nonNegotiable:"",nonNegotiableDone:false,task2:"",task2Done:false,task3:"",task3Done:false,learningTopic:"",dayNote:""});
+
+function RatingBar({value,onChange}){
+  const color=value>=8?"#10b981":value>=5?"#f59e0b":value>0?"#ef4444":"#1e293b";
+  return <div>
+    <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
+      {Array.from({length:10}).map((_,i)=>(
+        <button key={i} onClick={()=>onChange(value===i+1?0:i+1)} style={{width:28,height:28,borderRadius:5,border:`1px solid ${i<value?color:"#1e293b"}`,background:i<value?color:"#0a0f1e",cursor:"pointer",fontSize:10,color:i<value?"#fff":"#374151",fontFamily:"monospace",fontWeight:700}}>{i+1}</button>
+      ))}
+    </div>
+    {value>0&&<div style={{marginTop:4,fontSize:11,color,fontFamily:"monospace"}}>{value}/10 — {value>=9?"🔥 Elite":value>=7?"✅ Strong":value>=5?"⚡ Decent":"⚠️ Needs work"}</div>}
+  </div>;
+}
+function Toggle({checked,onChange}){
+  return <div onClick={()=>onChange(!checked)} style={{width:40,height:22,borderRadius:11,flexShrink:0,background:checked?"#10b981":"#1f2937",border:`1px solid ${checked?"#10b981":"#374151"}`,position:"relative",cursor:"pointer",transition:"background 0.2s"}}>
+    <div style={{width:16,height:16,borderRadius:"50%",background:"#fff",position:"absolute",top:2,left:checked?20:2,transition:"left 0.2s",boxShadow:"0 1px 3px rgba(0,0,0,0.4)"}}/>
+  </div>;
+}
+function Stepper({value,onChange,step=1,max=999}){
+  return <div style={{display:"flex",alignItems:"center",gap:10}}>
+    <button onClick={()=>onChange(Math.max(0,value-step))} style={{width:36,height:36,borderRadius:8,border:"1px solid #1e293b",background:"#0a0f1e",color:"#9ca3af",cursor:"pointer",fontSize:20,display:"flex",alignItems:"center",justifyContent:"center"}}>−</button>
+    <span style={{minWidth:52,textAlign:"center",color:"#f1f5f9",fontFamily:"monospace",fontSize:15}}>{value.toLocaleString()}</span>
+    <button onClick={()=>onChange(Math.min(max,value+step))} style={{width:36,height:36,borderRadius:8,border:"1px solid #1e293b",background:"#0a0f1e",color:"#9ca3af",cursor:"pointer",fontSize:20,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+  </div>;
+}
+function StreakBadge({streak}){
+  if(!streak||streak===0) return null;
+  const s=streakStyle(streak);
+  return <span style={{fontSize:11,fontFamily:"monospace",padding:"2px 8px",borderRadius:20,background:s.color+"20",color:s.color,border:`1px solid ${s.color}40`,fontWeight:700}}>🔥{streak}d</span>;
+}
+function BlockCard({block,data,onUpdate,expanded,onToggle,streak}){
+  const done=data.done,rating=data.rating;
+  const itemsDone=block.items.length>0?Object.values(data.items||{}).filter(Boolean).length:0;
+  const rc=rating>=8?"#10b981":rating>=5?"#f59e0b":rating>0?"#ef4444":"#374151";
+  return <div style={{border:`1px solid ${done?"rgba(16,185,129,0.35)":"#1e293b"}`,borderLeft:`3px solid ${done?"#10b981":block.sectionColor}`,borderRadius:12,marginBottom:10,background:done?"rgba(16,185,129,0.04)":"#0a0f1e",overflow:"hidden"}}>
+    <div style={{display:"flex",alignItems:"center",padding:"13px 14px",gap:10,cursor:"pointer"}} onClick={onToggle}>
+      <span style={{fontSize:22,flexShrink:0}}>{block.blockIcon}</span>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
+          <span style={{fontSize:14,fontWeight:600,color:done?"#d1fae5":"#e2e8f0"}}>{block.label}</span>
+          {rating>0&&<span style={{fontSize:10,fontFamily:"monospace",padding:"1px 6px",borderRadius:4,background:rc+"22",color:rc,border:`1px solid ${rc}44`}}>{rating}/10</span>}
+          <StreakBadge streak={streak}/>
+          {block.items.length>0&&<span style={{fontSize:10,color:"#6b7280",fontFamily:"monospace"}}>{itemsDone}/{block.items.length}</span>}
+        </div>
+        <div style={{fontSize:11,color:"#4b5563",fontFamily:"monospace",marginTop:2}}>{block.time}</div>
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <Toggle checked={done} onChange={v=>onUpdate({...data,done:v})}/>
+        <span style={{fontSize:12,color:"#374151",display:"inline-block",transform:expanded?"rotate(180deg)":"none",transition:"transform 0.2s",userSelect:"none"}}>▼</span>
+      </div>
+    </div>
+    {expanded&&<div style={{padding:"0 14px 16px",borderTop:"1px solid #0f172a"}}>
+      {streak>0&&(()=>{const s=streakStyle(streak);return(
+        <div style={{marginTop:12,marginBottom:10,padding:"10px 12px",background:s.color+"12",border:`1px solid ${s.color}30`,borderRadius:8,display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:24}}>🔥</span>
+          <div>
+            <div style={{fontSize:13,color:s.color,fontWeight:700,fontFamily:"monospace"}}>{streak}-day streak — {s.label}</div>
+            <div style={{fontSize:11,color:"#6b7280",marginTop:2}}>{streak>=30?"Legendary. This is who you are now.":streak>=14?"Two weeks of consistency. Compounding.":streak>=7?"A full week. Real momentum building.":streak>=3?"3 days in. Keep the chain alive.":"Day 1 of a new streak. Start strong."}</div>
+          </div>
+        </div>
+      );})()}
+      <div style={{fontSize:13,color:"#64748b",lineHeight:1.7,marginTop:12,marginBottom:12,padding:"10px 12px",background:"#030712",borderRadius:8,borderLeft:`2px solid ${block.sectionColor}44`}}>{block.detail}</div>
+      {block.items.length>0&&<div style={{marginBottom:14}}>
+        <div style={{fontSize:11,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:10}}>Checklist</div>
+        {block.items.map(item=>(
+          <div key={item} onClick={()=>onUpdate({...data,items:{...data.items,[item]:!data.items?.[item]}})} style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,cursor:"pointer"}}>
+            <div style={{width:20,height:20,borderRadius:5,flexShrink:0,border:`1.5px solid ${data.items?.[item]?"#10b981":"#374151"}`,background:data.items?.[item]?"#10b981":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.15s"}}>
+              {data.items?.[item]&&<span style={{fontSize:12,color:"#fff"}}>✓</span>}
+            </div>
+            <span style={{fontSize:13,color:data.items?.[item]?"#d1fae5":"#6b7280",textDecoration:data.items?.[item]?"line-through":"none"}}>{item}</span>
+          </div>
+        ))}
+      </div>}
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:11,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:10}}>Rate this block (1–10)</div>
+        <RatingBar value={data.rating} onChange={v=>onUpdate({...data,rating:v})}/>
+      </div>
+      <div>
+        <div style={{fontSize:11,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Comment / Notes</div>
+        <textarea value={data.comment} onChange={e=>onUpdate({...data,comment:e.target.value})} placeholder="How did this block go?" rows={2} style={{width:"100%",background:"#030712",border:"1px solid #1e293b",borderRadius:8,padding:"10px 12px",color:"#cbd5e1",fontFamily:"sans-serif",fontSize:13,resize:"vertical",lineHeight:1.5}}/>
+      </div>
+    </div>}
+  </div>;
+}
+function WeeklyView({allData,streaks}){
+  const days=Object.values(allData).sort((a,b)=>b.date>a.date?1:-1).slice(0,7);
+  if(!days.length) return <div style={{textAlign:"center",padding:60,color:"#374151"}}><div style={{fontSize:40,marginBottom:12}}>📊</div><div style={{fontSize:14}}>No data yet. Start logging!</div></div>;
+  const avg=arr=>{const v=arr.filter(x=>x>0);return v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1):"—";};
+  const topStreaks=ALL_BLOCKS.map(b=>({...b,streak:streaks[b.id]||0})).filter(b=>b.streak>0).sort((a,b)=>b.streak-a.streak).slice(0,8);
+  const metrics=[
+    {label:"Avg Energy",value:avg(days.map(d=>d.energyLevel)),icon:"⚡",suffix:"/10"},
+    {label:"Avg Focus",value:avg(days.map(d=>d.focusLevel)),icon:"🎯",suffix:"/10"},
+    {label:"Gym Days",value:days.filter(d=>d.blocks?.workout?.done).length+"/"+days.length,icon:"💪",suffix:""},
+    {label:"Meditation",value:days.filter(d=>d.blocks?.meditation?.done).length+"/"+days.length,icon:"🧘",suffix:""},
+    {label:"Lake Walks",value:days.filter(d=>d.blocks?.lake_walk?.done).length+"/"+days.length,icon:"🚶",suffix:""},
+    {label:"Avg Steps",value:Math.round(days.reduce((a,d)=>a+(d.steps||0),0)/days.length).toLocaleString(),icon:"👣",suffix:""},
+    {label:"Deep Work 1",value:days.filter(d=>d.blocks?.deep_work_1?.done).length+"/"+days.length,icon:"🚀",suffix:""},
+    {label:"Learning",value:days.filter(d=>d.blocks?.learning?.done).length+"/"+days.length,icon:"📚",suffix:""},
+  ];
+  return <div>
+    {topStreaks.length>0&&<div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:16,marginBottom:16}}>
+      <div style={{fontSize:12,color:"#f59e0b",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,marginBottom:14}}>🔥 Active Streaks</div>
+      {topStreaks.map(b=>{const s=streakStyle(b.streak);return(
+        <div key={b.id} style={{marginBottom:10}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+            <span style={{fontSize:13,color:"#9ca3af"}}>{b.blockIcon} {b.label}</span>
+            <span style={{fontSize:12,fontFamily:"monospace",color:s.color,fontWeight:700}}>{b.streak}🔥</span>
+          </div>
+          <div style={{height:4,background:"#0f172a",borderRadius:2,overflow:"hidden"}}>
+            <div style={{width:Math.min(100,(b.streak/30)*100)+"%",height:"100%",background:s.color,borderRadius:2}}/>
+          </div>
+        </div>
+      );})}
+    </div>}
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
+      {metrics.map(m=>(
+        <div key={m.label} style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"12px 14px"}}>
+          <div style={{fontSize:10,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>{m.icon} {m.label}</div>
+          <div style={{fontFamily:"monospace",fontSize:20,color:"#f59e0b",fontWeight:700}}>{m.value}{m.suffix}</div>
+        </div>
+      ))}
+    </div>
+    <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:16,marginBottom:16}}>
+      <div style={{fontSize:11,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:14}}>Daily Completion</div>
+      {days.map(d=>{
+        const total=ALL_BLOCKS.length,done=d.blocks?Object.values(d.blocks).filter(b=>b.done).length:0;
+        const pct=Math.round((done/total)*100),color=pct>=80?"#10b981":pct>=50?"#f59e0b":"#ef4444";
+        return <div key={d.date} style={{marginBottom:12}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+            <span style={{fontSize:11,color:"#6b7280",fontFamily:"monospace"}}>{d.date}</span>
+            <span style={{fontSize:11,color,fontFamily:"monospace"}}>{done}/{total} — {pct}%</span>
+          </div>
+          <div style={{height:6,background:"#0f172a",borderRadius:3,overflow:"hidden"}}>
+            <div style={{width:pct+"%",height:"100%",background:color,borderRadius:3}}/>
+          </div>
+          {d.energyLevel>0&&<div style={{fontSize:10,color:"#374151",marginTop:3,fontFamily:"monospace"}}>E:{d.energyLevel} F:{d.focusLevel} {d.overallRating>0?"D:"+d.overallRating:""}</div>}
+        </div>;
+      })}
+    </div>
+    <div style={{background:"rgba(16,185,129,0.05)",border:"1px solid rgba(16,185,129,0.2)",borderRadius:12,padding:16}}>
+      <div style={{fontSize:12,color:"#10b981",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,marginBottom:12}}>📅 Sunday Review</div>
+      {["Gym progress","Content growth","Income progress","Focus level assessment","Time wasted audit","Improvements for next week"].map(item=>(
+        <div key={item} style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+          <span style={{width:5,height:5,borderRadius:"50%",background:"#10b98133",border:"1px solid #10b98166",flexShrink:0,display:"inline-block"}}/>
+          <span style={{fontSize:13,color:"#64748b"}}>{item}</span>
+        </div>
+      ))}
+    </div>
+  </div>;
+}
+
+function App(){
+  const [tab,setTab]=useState("routine");
+  const [allData,setAllData]=useState({});
+  const [today,setToday]=useState(defaultDay());
+  const [expanded,setExpanded]=useState({});
+  const [saving,setSaving]=useState(false);
+  const [streaks,setStreaks]=useState({});
+
+  const recomputeStreaks=useCallback(data=>{
+    const s={};ALL_BLOCKS.forEach(b=>{s[b.id]=computeStreak(data,b.id);});setStreaks(s);
+  },[]);
+
+  useEffect(()=>{
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        const parsed=JSON.parse(raw);
+        setAllData(parsed);
+        const tk=getTodayKey();
+        if(parsed[tk]){
+          const merged={...defaultDay(),...parsed[tk]};
+          ALL_BLOCKS.forEach(b=>{if(!merged.blocks[b.id])merged.blocks[b.id]=defaultBlockData()[b.id];});
+          setToday(merged);
+        }
+        recomputeStreaks(parsed);
+      }
+    }catch(e){}
+  },[]);
+
+  const persist=useCallback((newAll)=>{
+    setSaving(true);
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(newAll));}catch(e){}
+    recomputeStreaks(newAll);
+    setTimeout(()=>setSaving(false),500);
+  },[recomputeStreaks]);
+
+  const updateToday=useCallback((field,value)=>{
+    setToday(prev=>{
+      const updated={...prev,[field]:value};
+      const newAll={...allData,[getTodayKey()]:updated};
+      setAllData(newAll);persist(newAll);
+      return updated;
+    });
+  },[allData,persist]);
+
+  const updateBlock=useCallback((id,data)=>{
+    setToday(prev=>{
+      const updated={...prev,blocks:{...prev.blocks,[id]:data}};
+      const newAll={...allData,[getTodayKey()]:updated};
+      setAllData(newAll);persist(newAll);
+      return updated;
+    });
+  },[allData,persist]);
+
+  const total=ALL_BLOCKS.length,done=Object.values(today.blocks).filter(b=>b.done).length;
+  const pct=Math.round((done/total)*100),pc=pct>=80?"#10b981":pct>=50?"#f59e0b":"#ef4444";
+  const grouped=SECTIONS.map(s=>({...s,blocks:ALL_BLOCKS.filter(b=>b.section===s.key)}));
+  const tabs=[{key:"routine",icon:"📋",label:"Routine"},{key:"vitals",icon:"⚡",label:"Vitals"},{key:"tasks",icon:"🎯",label:"Tasks"},{key:"weekly",icon:"📈",label:"Weekly"}];
+
+  return <div style={{minHeight:"100vh",minHeight:"100dvh",background:"#030712",color:"#e2e8f0",maxWidth:480,margin:"0 auto",paddingBottom:"env(safe-area-inset-bottom, 80px)",fontFamily:"'Outfit',sans-serif"}}>
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap');
+      * { -webkit-tap-highlight-color: transparent; }
+      textarea,input{outline:none;-webkit-appearance:none;border-radius:8px;}
+      textarea:focus,input:focus{border-color:#f59e0b!important;}
+      ::-webkit-scrollbar{width:2px;}
+      ::-webkit-scrollbar-thumb{background:#1e293b;}
+    `}</style>
+
+    {/* HEADER */}
+    <div style={{background:"#030712",borderBottom:"1px solid #0f172a",padding:"calc(env(safe-area-inset-top,0px) + 18px) 18px 14px",position:"sticky",top:0,zIndex:20}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+        <div>
+          <div style={{fontFamily:"'Syne',sans-serif",fontWeight:800,fontSize:22,background:"linear-gradient(90deg,#f59e0b,#fde68a)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>FLOW DAY V6</div>
+          <div style={{fontFamily:"monospace",fontSize:10,color:"#374151",marginTop:1}}>{getTodayKey()}</div>
+        </div>
+        <div style={{textAlign:"right"}}>
+          <div style={{fontFamily:"monospace",fontSize:26,fontWeight:700,color:pc}}>{pct}%</div>
+          <div style={{fontSize:10,color:"#374151"}}>{done}/{total} {saving?"· ✓":""}</div>
+        </div>
+      </div>
+      <div style={{height:3,background:"#0f172a",borderRadius:2,marginBottom:12}}>
+        <div style={{width:pct+"%",height:"100%",background:`linear-gradient(90deg,${pc},#fbbf24)`,borderRadius:2,transition:"width 0.4s"}}/>
+      </div>
+      <div style={{display:"flex",gap:14}}>
+        {[["energyLevel","⚡ Energy"],["focusLevel","🎯 Focus"]].map(([field,lbl])=>(
+          <div key={field}>
+            <div style={{fontSize:9,color:"#374151",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:5}}>{lbl}</div>
+            <RatingBar value={today[field]} onChange={v=>updateToday(field,v)}/>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    {/* TABS */}
+    <div style={{display:"flex",background:"#030712",borderBottom:"1px solid #0f172a",position:"sticky",top:120,zIndex:19}}>
+      {tabs.map(t=>(
+        <button key={t.key} onClick={()=>setTab(t.key)} style={{flex:1,padding:"10px 0",background:"none",border:"none",borderBottom:tab===t.key?"2px solid #f59e0b":"2px solid transparent",color:tab===t.key?"#f59e0b":"#374151",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
+          <span style={{fontSize:16}}>{t.icon}</span>
+          <span style={{fontSize:9,fontFamily:"'Outfit',sans-serif",fontWeight:600,textTransform:"uppercase",letterSpacing:"0.06em"}}>{t.label}</span>
+        </button>
+      ))}
+    </div>
+
+    {/* CONTENT */}
+    <div style={{padding:"14px 14px 20px"}}>
+
+      {tab==="routine"&&<div>
+        {grouped.map(g=>(
+          <div key={g.key} style={{marginBottom:24}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10,paddingBottom:8,borderBottom:`1px solid ${g.color}22`}}>
+              <div style={{width:3,height:16,borderRadius:2,background:g.color}}/>
+              <span style={{fontFamily:"'Syne',sans-serif",fontWeight:700,fontSize:12,color:g.color,textTransform:"uppercase",letterSpacing:"0.08em"}}>{g.label}</span>
+              <span style={{fontFamily:"monospace",fontSize:10,color:"#374151",marginLeft:"auto"}}>{g.blocks.filter(b=>today.blocks[b.id]?.done).length}/{g.blocks.length}</span>
+            </div>
+            {g.blocks.map(block=>(
+              <BlockCard key={block.id} block={block}
+                data={today.blocks[block.id]||defaultBlockData()[block.id]}
+                onUpdate={d=>updateBlock(block.id,d)}
+                expanded={!!expanded[block.id]}
+                onToggle={()=>setExpanded(p=>({...p,[block.id]:!p[block.id]}))}
+                streak={streaks[block.id]||0}
+              />
+            ))}
+          </div>
+        ))}
+        <div style={{background:"rgba(245,158,11,0.05)",border:"1px solid rgba(245,158,11,0.15)",borderRadius:12,padding:"14px 16px",marginBottom:12}}>
+          <div style={{fontSize:12,color:"#f59e0b",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>🧠 Minimum Day Rule</div>
+          <div style={{fontSize:13,color:"#6b7280",lineHeight:1.8}}>10 pushups · 10 mins work · 5 mins meditation<br/><span style={{color:"#374151",fontSize:11}}>Never break momentum completely.</span></div>
+        </div>
+        <div style={{borderRadius:12,padding:"14px 16px",background:"#0a0f1e",border:"1px solid #1e293b",textAlign:"center"}}>
+          <div style={{fontFamily:"'Syne',sans-serif",fontSize:11,color:"#4b5563",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:6}}>Core Principle</div>
+          <div style={{fontSize:13,color:"#94a3b8",fontStyle:"italic",lineHeight:1.7}}>"Master your attention, and your life starts changing automatically."</div>
+        </div>
+      </div>}
+
+      {tab==="vitals"&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+        {[
+          {label:"Pushups",field:"pushups",target:30,icon:"💪"},
+          {label:"Pullups",field:"pullups",target:30,icon:"🏋️"},
+          {label:"Squats",field:"squats",target:30,icon:"🦵"},
+          {label:"Steps",field:"steps",target:10000,icon:"👣",step:100},
+          {label:"Water (glasses)",field:"water",target:8,icon:"💧"},
+        ].map(f=>(
+          <div key={f.field} style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+              <span style={{fontSize:14,color:"#cbd5e1"}}>{f.icon} {f.label}</span>
+              <span style={{fontSize:11,color:"#374151",fontFamily:"monospace"}}>/{f.target.toLocaleString()}</span>
+            </div>
+            <Stepper value={today[f.field]} onChange={v=>updateToday(f.field,v)} step={f.step||1} max={f.target*3}/>
+            <div style={{marginTop:10,height:5,background:"#0f172a",borderRadius:3}}>
+              <div style={{width:Math.min(100,(today[f.field]/f.target)*100)+"%",height:"100%",background:today[f.field]>=f.target?"#10b981":"#f59e0b",borderRadius:3,transition:"width 0.3s"}}/>
+            </div>
+            <div style={{fontSize:10,color:"#374151",marginTop:4,fontFamily:"monospace"}}>{today[f.field].toLocaleString()} / {f.target.toLocaleString()} {today[f.field]>=f.target?"✅":""}</div>
+          </div>
+        ))}
+        <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:14,color:"#cbd5e1",marginBottom:12}}>😴 Sleep</div>
+          <div style={{display:"flex",gap:12}}>
+            {[["Sleep time","sleepTime"],["Wake time","wakeTime"]].map(([lbl,field])=>(
+              <div key={field} style={{flex:1}}>
+                <div style={{fontSize:11,color:"#374151",marginBottom:6}}>{lbl}</div>
+                <input type="time" value={today[field]} onChange={e=>updateToday(field,e.target.value)} style={{width:"100%",background:"#030712",border:"1px solid #1e293b",padding:"9px 10px",color:"#f1f5f9",fontFamily:"monospace",fontSize:14}}/>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:14,color:"#cbd5e1",marginBottom:12}}>⭐ Overall Day Rating</div>
+          <RatingBar value={today.overallRating} onChange={v=>updateToday("overallRating",v)}/>
+        </div>
+        <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:14,color:"#cbd5e1",marginBottom:10}}>📝 Day Note</div>
+          <textarea value={today.dayNote} onChange={e=>updateToday("dayNote",e.target.value)} placeholder="Key wins, lessons, observations..." rows={4} style={{width:"100%",background:"#030712",border:"1px solid #1e293b",padding:"10px 12px",color:"#cbd5e1",fontFamily:"sans-serif",fontSize:13,resize:"vertical",lineHeight:1.6}}/>
+        </div>
+      </div>}
+
+      {tab==="tasks"&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+        {[
+          {key:"nonNegotiable",doneKey:"nonNegotiableDone",label:"✅ Non-Negotiable Task",color:"#f59e0b",accent:"rgba(245,158,11,0.08)",border:"rgba(245,158,11,0.25)",desc:"This MUST get done today no matter what."},
+          {key:"task2",doneKey:"task2Done",label:"Task 2",color:"#6366f1",accent:"rgba(99,102,241,0.05)",border:"#1e293b",desc:"Secondary priority."},
+          {key:"task3",doneKey:"task3Done",label:"Task 3 (optional)",color:"#374151",accent:"#0a0f1e",border:"#1e293b",desc:"If time and energy allow."},
+        ].map(t=>(
+          <div key={t.key} style={{background:t.accent,border:`1px solid ${t.border}`,borderRadius:12,padding:"14px 16px"}}>
+            <div style={{fontSize:12,color:t.color,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:4}}>{t.label}</div>
+            <div style={{fontSize:11,color:"#374151",marginBottom:10}}>{t.desc}</div>
+            <input type="text" value={today[t.key]} onChange={e=>updateToday(t.key,e.target.value)} placeholder="Enter task..." style={{width:"100%",background:"#030712",border:"1px solid #1e293b",padding:"10px 12px",color:"#e2e8f0",fontFamily:"sans-serif",fontSize:14,marginBottom:10}}/>
+            <div style={{display:"flex",alignItems:"center",gap:10}} onClick={()=>updateToday(t.doneKey,!today[t.doneKey])}>
+              <div style={{width:22,height:22,borderRadius:5,cursor:"pointer",border:`1.5px solid ${today[t.doneKey]?"#10b981":"#374151"}`,background:today[t.doneKey]?"#10b981":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.15s"}}>
+                {today[t.doneKey]&&<span style={{fontSize:13,color:"#fff"}}>✓</span>}
+              </div>
+              <span style={{fontSize:13,color:today[t.doneKey]?"#10b981":"#4b5563",cursor:"pointer"}}>{today[t.doneKey]?"Completed ✅":"Mark as done"}</span>
+            </div>
+          </div>
+        ))}
+        <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:12,color:"#0ea5e9",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>📚 Tonight's Learning Topic</div>
+          <div style={{fontSize:11,color:"#374151",marginBottom:10}}>9:00 – 9:30 PM block — pick one topic only</div>
+          <input type="text" value={today.learningTopic} onChange={e=>updateToday("learningTopic",e.target.value)} placeholder="e.g. GBPINR strategy, CAE simulation..." style={{width:"100%",background:"#030712",border:"1px solid #1e293b",padding:"10px 12px",color:"#7dd3fc",fontFamily:"sans-serif",fontSize:14}}/>
+          {today.learningTopic.length>0&&<div style={{marginTop:8,fontSize:11,color:"#0ea5e9",fontFamily:"monospace"}}>✓ Tonight: {today.learningTopic}</div>}
+        </div>
+        <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}}>
+          <div style={{fontSize:12,color:"#ef4444",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:10}}>📵 Mobile Rules</div>
+          {[["10:20–10:30 AM","Important messages only"],["9:30–10:00 PM","Final check"],["Outside this","Emergency only"]].map(([time,rule])=>(
+            <div key={time} style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+              <span style={{fontSize:12,fontFamily:"monospace",color:"#374151"}}>{time}</span>
+              <span style={{fontSize:12,color:"#6b7280"}}>{rule}</span>
+            </div>
+          ))}
+        </div>
+      </div>}
+
+      {tab==="weekly"&&<WeeklyView allData={allData} streaks={streaks}/>}
+    </div>
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+
+<script>
+// Service Worker for offline support
+if('serviceWorker' in navigator){
+  const swCode = `
+    const CACHE = 'flowday-v6';
+    const URLS = [self.location.href];
+    self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(URLS))));
+    self.addEventListener('fetch', e => e.respondWith(caches.match(e.request).then(r => r || fetch(e.request))));
+  `;
+  const blob = new Blob([swCode], {type:'application/javascript'});
+  const swURL = URL.createObjectURL(blob);
+  navigator.serviceWorker.register(swURL).catch(()=>{});
+}
+</script>
+</body>
+</html>
